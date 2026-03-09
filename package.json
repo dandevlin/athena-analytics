@@ -1,0 +1,12 @@
+{
+  "name": "athena-analytics",
+  "version": "1.0.0",
+  "description": "AI Visibility Analytics Dashboard powered by Athena HQ",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Visibility Analytics — Athena HQ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #222636;
+      --border: #2e3248;
+      --text: #e2e8f0;
+      --text-muted: #8892a4;
+      --accent: #6366f1;
+      --accent2: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100vh;
+    }
+    select, input[type="date"] {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    select:focus, input[type="date"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(99,102,241,0.2);
+    }
+    select option { background: #1a1d27; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card-self {
+      border-color: rgba(99,102,241,0.5);
+      box-shadow: 0 0 0 1px rgba(99,102,241,0.2);
+    }
+    .chart-wrap { position: relative; height: 280px; }
+    .btn {
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 9px 22px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--accent2); }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { background: #3a3d5c; cursor: not-allowed; }
+    .self-badge {
+      background: rgba(99,102,241,0.2);
+      color: var(--accent2);
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .spinner {
+      border: 3px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: 50%;
+      width: 36px; height: 36px;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error-box {
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: #f87171;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+    }
+    .select-wrapper { position: relative; }
+    .select-wrapper::after {
+      content: '▾';
+      position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+      color: var(--text-muted); pointer-events: none; font-size: 12px;
+    }
+    #websiteSelect { padding-right: 28px; width: 100%; }
+    .stat-value { font-size: 26px; font-weight: 700; }
+    .stat-label { font-size: 11px; color: var(--text-muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .tag { display: inline-flex; align-items: center; gap: 4px; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; font-size: 12px; color: var(--text-muted); }
+    .metric-pip { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .entity-tab {
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      transition: all 0.15s;
+      color: var(--text-muted);
+      background: var(--surface2);
+      white-space: nowrap;
+    }
+    .entity-tab.active {
+      background: rgba(99,102,241,0.15);
+      border-color: var(--accent);
+      color: var(--accent2);
+    }
+    .entity-tab:hover:not(.active) { color: var(--text); border-color: #444; }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header style="background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 24px;">
+    <div style="max-width: 1400px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 60px;">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <div style="width: 32px; height: 32px; background: linear-gradient(135deg, #6366f1, #8b5cf6); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        </div>
+        <div>
+          <div style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">AI Visibility Analytics</div>
+          <div style="font-size: 11px; color: var(--text-muted);">Powered by Athena HQ</div>
+        </div>
+      </div>
+      <div id="websiteTag" style="display:none;" class="tag">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        <span id="websiteTagLabel">—</span>
+      </div>
+    </div>
+  </header>
+
+  <main style="max-width: 1400px; margin: 0 auto; padding: 24px;">
+
+    <!-- Controls -->
+    <div class="card" style="margin-bottom: 20px;">
+      <div style="display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: end;">
+        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px; align-items: end;">
+          <div>
+            <label style="display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">Website</label>
+            <div class="select-wrapper">
+              <select id="websiteSelect"><option value="">Loading websites…</option></select>
+            </div>
+          </div>
+          <div>
+            <label style="display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">Start Date</label>
+            <input type="date" id="startDate" style="width:100%;" />
+          </div>
+          <div>
+            <label style="display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.05em;">End Date</label>
+            <input type="date" id="endDate" style="width:100%;" />
+          </div>
+        </div>
+        <button class="btn" id="loadBtn" onclick="loadData()" disabled>Load Data</button>
+      </div>
+
+      <!-- Model filters -->
+      <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
+        <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.05em;">AI Models (optional filter)</div>
+        <div id="modelFilters" style="display: flex; flex-wrap: wrap; gap: 10px;"></div>
+      </div>
+    </div>
+
+    <!-- Loading / Error -->
+    <div id="loadingSection" style="display:none; text-align:center; padding: 48px;">
+      <div class="spinner"></div>
+      <div style="margin-top: 16px; color: var(--text-muted); font-size: 14px;">Fetching analytics data…</div>
+    </div>
+    <div id="errorSection" style="display:none; margin-bottom: 20px;"></div>
+
+    <!-- Charts section -->
+    <div id="chartsSection" style="display:none;">
+
+      <!-- Summary Cards -->
+      <div id="summaryCards" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(220px,1fr)); gap:14px; margin-bottom:20px;"></div>
+
+      <!-- Company selector tabs -->
+      <div id="entityTabs" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px;"></div>
+
+      <!-- Single company chart card -->
+      <div class="card" id="mainChartCard">
+        <!-- Card header -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:12px;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <div id="mainChartDot" style="width:10px;height:10px;border-radius:50%;background:var(--border);"></div>
+            <span id="mainChartTitle" style="font-size:16px; font-weight:700;">—</span>
+            <span id="mainChartBadge" style="display:none;" class="self-badge">YOU</span>
+          </div>
+          <!-- Metric legend -->
+          <div style="display:flex; gap:16px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted);">
+              <span class="metric-pip" style="background:#6366f1;"></span> Share of Voice
+            </div>
+            <div style="display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted);">
+              <span class="metric-pip" style="background:#10b981;"></span> Mention Rate
+            </div>
+            <div style="display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted);">
+              <span class="metric-pip" style="background:#f59e0b;"></span> Citation Rate
+            </div>
+            <div style="display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-muted);">
+              <span class="metric-pip" style="background:#ef4444;"></span> Avg Position <span style="color:#444;">(right axis)</span>
+            </div>
+          </div>
+        </div>
+        <!-- Latest value pills -->
+        <div id="mainChartStats" style="display:flex; gap:20px; flex-wrap:wrap; margin-bottom:16px; padding:12px 16px; background:var(--surface2); border-radius:8px;"></div>
+        <!-- Chart -->
+        <div style="position:relative; height:460px;">
+          <canvas id="mainChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div id="emptyState" style="text-align:center; padding: 80px 24px; color: var(--text-muted);">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin: 0 auto 16px; display:block; opacity:0.3;"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+      <div style="font-size: 16px; font-weight: 500; margin-bottom: 8px;">Select a website to get started</div>
+      <div style="font-size: 13px;">Choose a website from the dropdown above, then click Load Data to view analytics.</div>
+    </div>
+
+  </main>
+
+<script>
+const API_BASE = '/api/v1';
+
+const MODELS = ['chatgpt','perplexity','gemini','google_ai_overview','copilot','claude','ai_mode','grok','deepseek'];
+const MODEL_LABELS = {
+  chatgpt: 'ChatGPT', perplexity: 'Perplexity', gemini: 'Gemini',
+  google_ai_overview: 'Google AI Overview', copilot: 'Copilot',
+  claude: 'Claude', ai_mode: 'AI Mode', grok: 'Grok', deepseek: 'DeepSeek'
+};
+
+const METRIC_COLORS = {
+  sov:      { color: '#6366f1', label: 'Share of Voice',  axis: 'y' },
+  mention:  { color: '#10b981', label: 'Mention Rate',    axis: 'y' },
+  citation: { color: '#f59e0b', label: 'Citation Rate',   axis: 'y' },
+  position: { color: '#ef4444', label: 'Avg Position',    axis: 'y1' },
+};
+
+let mainChart = null;
+let allEntities = {};
+
+// ─── API helpers ────────────────────────────────────────────────────────────
+async function api(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => res.statusText);
+    throw new Error(`${res.status}: ${text}`);
+  }
+  return res.json();
+}
+
+async function postMetric(endpoint, websiteId, startDate, endDate, models) {
+  const filters = { start_date: startDate + 'T00:00:00.000Z' };
+  if (endDate) filters.end_date = endDate + 'T23:59:59.999Z';
+  if (models && models.length > 0) filters.models = models;
+  return api(`/metrics/${endpoint}/time-series`, {
+    method: 'POST',
+    body: JSON.stringify({ website_id: websiteId, filters })
+  });
+}
+
+// ─── Init ───────────────────────────────────────────────────────────────────
+async function init() {
+  buildModelFilters();
+  try {
+    const { websites } = await api('/websites');
+    const sel = document.getElementById('websiteSelect');
+    sel.innerHTML = '<option value="">— Select a website —</option>';
+    (websites || []).forEach(w => {
+      const opt = document.createElement('option');
+      opt.value = w.id;
+      opt.textContent = w.websiteName || w.websiteUrl;
+      opt.dataset.url = w.websiteUrl;
+      sel.appendChild(opt);
+    });
+    sel.onchange = onWebsiteChange;
+  } catch (e) {
+    showError('Failed to load websites: ' + e.message);
+  }
+}
+
+function buildModelFilters() {
+  const container = document.getElementById('modelFilters');
+  MODELS.forEach(m => {
+    const label = document.createElement('label');
+    label.style.cssText = 'display:flex;align-items:center;gap:5px;cursor:pointer;font-size:13px;color:var(--text-muted);';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.value = m;
+    cb.style.accentColor = '#6366f1';
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(MODEL_LABELS[m]));
+    container.appendChild(label);
+  });
+}
+
+async function onWebsiteChange() {
+  const sel = document.getElementById('websiteSelect');
+  const websiteId = sel.value;
+  if (!websiteId) return;
+
+  const opt = sel.options[sel.selectedIndex];
+  document.getElementById('websiteTagLabel').textContent = opt.dataset.url || opt.textContent;
+  document.getElementById('websiteTag').style.display = 'flex';
+  document.getElementById('loadBtn').disabled = true;
+  document.getElementById('startDate').value = '';
+  document.getElementById('endDate').value = '';
+
+  try {
+    const range = await api(`/date-range?website_id=${websiteId}`);
+    if (range.min_date) document.getElementById('startDate').value = range.min_date.split('T')[0];
+    if (range.max_date) document.getElementById('endDate').value = range.max_date.split('T')[0];
+  } catch(e) {
+    const end = new Date(), start = new Date();
+    start.setDate(end.getDate() - 90);
+    document.getElementById('startDate').value = start.toISOString().split('T')[0];
+    document.getElementById('endDate').value = end.toISOString().split('T')[0];
+  }
+  document.getElementById('loadBtn').disabled = false;
+}
+
+// ─── Load Data ───────────────────────────────────────────────────────────────
+async function loadData() {
+  const websiteId = document.getElementById('websiteSelect').value;
+  if (!websiteId) { showError('Please select a website.'); return; }
+  const startDate = document.getElementById('startDate').value;
+  const endDate = document.getElementById('endDate').value;
+  if (!startDate) { showError('Please select a start date.'); return; }
+
+  const selectedModels = Array.from(
+    document.querySelectorAll('#modelFilters input:checked')
+  ).map(cb => cb.value);
+
+  setLoading(true);
+  hideError();
+  document.getElementById('chartsSection').style.display = 'none';
+  document.getElementById('emptyState').style.display = 'none';
+
+  // Destroy existing chart
+  if (mainChart) { mainChart.destroy(); mainChart = null; }
+  allEntities = {};
+
+  try {
+    const [sovData, mentionData, citationData, posData] = await Promise.all([
+      postMetric('share-of-voice', websiteId, startDate, endDate, selectedModels).catch(() => null),
+      postMetric('mention-rate',   websiteId, startDate, endDate, selectedModels).catch(() => null),
+      postMetric('citation-rate',  websiteId, startDate, endDate, selectedModels).catch(() => null),
+      postMetric('position',       websiteId, startDate, endDate, selectedModels).catch(() => null),
+    ]);
+
+    allEntities = buildEntityData(sovData, mentionData, citationData, posData);
+    renderSummaryCards(allEntities);
+    buildEntityTabs(allEntities);
+
+    setLoading(false);
+    document.getElementById('chartsSection').style.display = 'block';
+  } catch(e) {
+    setLoading(false);
+    showError('Error loading data: ' + e.message);
+    document.getElementById('emptyState').style.display = 'block';
+  }
+}
+
+// ─── Data normalization ───────────────────────────────────────────────────────
+// Build a unified { entityName: { is_self, dates[], sov[], mention[], citation[], position[] } }
+function buildEntityData(sovRaw, mentionRaw, citationRaw, posRaw) {
+  const allDates = new Set();
+  const sovMap = {}, mentionMap = {}, citationMap = {}, posMap = {};
+  const entityMeta = {};
+
+  function extractSOV(raw) {
+    if (!raw || !raw.data) return;
+    raw.data.forEach(item => {
+      const date = item.date;
+      if (date) allDates.add(date);
+      Object.entries(item).forEach(([k, v]) => {
+        if (k === 'date' || typeof v !== 'object' || v === null) return;
+        entityMeta[k] = { is_self: !!v.is_self };
+        if (!sovMap[k]) sovMap[k] = {};
+        if (date) sovMap[k][date] = v.value ?? null;
+      });
+    });
+  }
+
+  function extractMetric(raw, field, map) {
+    if (!raw || !raw.data) return;
+    raw.data.forEach(item => {
+      const date = item.date;
+      if (date) allDates.add(date);
+      const metrics = item.metrics || item;
+      Object.entries(metrics).forEach(([k, v]) => {
+        if (k === 'date' || typeof v !== 'object' || v === null) return;
+        entityMeta[k] = { is_self: !!v.is_self };
+        if (!map[k]) map[k] = {};
+        if (date) map[k][date] = v[field] ?? null;
+      });
+    });
+  }
+
+  extractSOV(sovRaw);
+  extractMetric(mentionRaw, 'mention_rate', mentionMap);
+  extractMetric(citationRaw, 'citation_rate', citationMap);
+
+  // Position has no date field — extract values by array index
+  const posIndexed = {}; // entityName -> value[]
+  if (posRaw && posRaw.data) {
+    posRaw.data.forEach(item => {
+      Object.entries(item).forEach(([k, v]) => {
+        if (typeof v !== 'object' || v === null) return;
+        entityMeta[k] = { is_self: !!v.is_self };
+        if (!posIndexed[k]) posIndexed[k] = [];
+        posIndexed[k].push(v.avg_position ?? null);
+      });
+    });
+  }
+
+  const dates = Array.from(allDates).sort();
+
+  const entities = {};
+  Object.entries(entityMeta).forEach(([name, meta]) => {
+    // Align position (no dates) to the tail of the dates array by index
+    const posVals = posIndexed[name] || [];
+    const posAligned = dates.map((_, i) => {
+      // offset so the last posVal lines up with the last date
+      const offset = dates.length - posVals.length;
+      const pi = i - offset;
+      return pi >= 0 ? posVals[pi] : null;
+    });
+
+    entities[name] = {
+      is_self: meta.is_self,
+      dates,
+      sov:      dates.map(d => sovMap[name]?.[d]      ?? null),
+      mention:  dates.map(d => mentionMap[name]?.[d]  ?? null),
+      citation: dates.map(d => citationMap[name]?.[d] ?? null),
+      position: posAligned,
+    };
+  });
+  return entities;
+}
+
+// ─── Entity tabs + single chart ───────────────────────────────────────────────
+function buildEntityTabs(entities) {
+  const tabs = document.getElementById('entityTabs');
+  tabs.innerHTML = '';
+
+  const sorted = Object.entries(entities).sort((a, b) => {
+    if (a[1].is_self !== b[1].is_self) return b[1].is_self ? 1 : -1;
+    return a[0].localeCompare(b[0]);
+  });
+
+  sorted.forEach(([name, data], i) => {
+    const btn = document.createElement('button');
+    btn.className = 'entity-tab' + (i === 0 ? ' active' : '');
+    btn.dataset.name = name;
+    btn.innerHTML = name + (data.is_self ? ' <span class="self-badge">YOU</span>' : '');
+    btn.onclick = () => selectEntity(name);
+    tabs.appendChild(btn);
+  });
+
+  // Show the first one (self, or first alphabetically)
+  if (sorted.length > 0) selectEntity(sorted[0][0]);
+}
+
+function selectEntity(name) {
+  // Update tab active state
+  document.querySelectorAll('.entity-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.name === name);
+  });
+
+  const data = allEntities[name];
+  if (!data) return;
+
+  // Update card header
+  const dot = document.getElementById('mainChartDot');
+  dot.style.background = data.is_self ? '#6366f1' : 'var(--border)';
+  dot.style.boxShadow = data.is_self ? '0 0 8px #6366f180' : 'none';
+  document.getElementById('mainChartTitle').textContent = name;
+  document.getElementById('mainChartBadge').style.display = data.is_self ? 'inline' : 'none';
+
+  // Update stat pills
+  const statsEl = document.getElementById('mainChartStats');
+  statsEl.innerHTML = [
+    { key: 'sov',      values: data.sov,      label: 'Share of Voice', suffix: '%' },
+    { key: 'mention',  values: data.mention,  label: 'Mention Rate',   suffix: '%' },
+    { key: 'citation', values: data.citation, label: 'Citation Rate',  suffix: '%' },
+    { key: 'position', values: data.position, label: 'Avg Position',   suffix: '', note: 'lower = better' },
+  ].map(({ key, values, label, suffix, note }) => {
+    const val = lastNonNull(values);
+    const color = METRIC_COLORS[key].color;
+    return `
+      <div>
+        <div style="font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:3px;">${label}</div>
+        <div style="font-size:22px;font-weight:700;color:${color};">${val !== null ? val.toFixed(1) + suffix : '—'}</div>
+        ${note ? `<div style="font-size:10px;color:#555;margin-top:2px;">${note}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+
+  renderMainChart(data);
+}
+
+function lastNonNull(arr) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (arr[i] !== null) return arr[i];
+  }
+  return null;
+}
+
+function renderMainChart(data) {
+  if (mainChart) { mainChart.destroy(); mainChart = null; }
+
+  const { dates, sov, mention, citation, position } = data;
+  const sparse = dates.length > 90;
+
+  const makeDs = (values, key) => ({
+    label: METRIC_COLORS[key].label,
+    data: dates.map((d, i) => ({ x: d, y: values[i] })),
+    borderColor: METRIC_COLORS[key].color,
+    backgroundColor: METRIC_COLORS[key].color + '15',
+    borderWidth: 2.5,
+    pointRadius: sparse ? 0 : 3,
+    pointHoverRadius: 6,
+    tension: 0.35,
+    fill: false,
+    yAxisID: METRIC_COLORS[key].axis,
+    spanGaps: true,
+  });
+
+  const ctx = document.getElementById('mainChart').getContext('2d');
+  mainChart = new Chart(ctx, {
+    type: 'line',
+    data: { datasets: [
+      makeDs(sov,      'sov'),
+      makeDs(mention,  'mention'),
+      makeDs(citation, 'citation'),
+      makeDs(position, 'position'),
+    ]},
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1d27',
+          borderColor: '#2e3248',
+          borderWidth: 1,
+          titleColor: '#e2e8f0',
+          bodyColor: '#8892a4',
+          padding: 12,
+          callbacks: {
+            label: ctx => {
+              const v = ctx.parsed.y;
+              const isPos = ctx.dataset.yAxisID === 'y1';
+              return ` ${ctx.dataset.label}: ${v != null ? v.toFixed(2) : '—'}${isPos ? '' : '%'}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'time',
+          time: {
+            tooltipFormat: 'MMM dd, yyyy',
+            displayFormats: { day: 'MMM dd', week: 'MMM dd', month: 'MMM yyyy' }
+          },
+          grid: { color: '#2e324828' },
+          ticks: { color: '#8892a4', maxTicksLimit: 10, font: { size: 11 } }
+        },
+        y: {
+          position: 'left',
+          min: 0,
+          grid: { color: '#2e324840' },
+          ticks: { color: '#8892a4', callback: v => v + '%', font: { size: 11 }, maxTicksLimit: 7 },
+          title: { display: true, text: 'Rate (%)', color: '#8892a4', font: { size: 11 } }
+        },
+        y1: {
+          position: 'right',
+          reverse: true,
+          grid: { drawOnChartArea: false },
+          ticks: { color: '#ef444488', font: { size: 11 }, maxTicksLimit: 6 },
+          title: { display: true, text: 'Position', color: '#ef444488', font: { size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+// ─── Summary Cards ────────────────────────────────────────────────────────────
+function renderSummaryCards(entities) {
+  const container = document.getElementById('summaryCards');
+  container.innerHTML = '';
+
+  const selfEntry = Object.entries(entities).find(([, v]) => v.is_self);
+  if (!selfEntry) return;
+  const [selfName, selfData] = selfEntry;
+
+  const metrics = [
+    { label: 'Share of Voice',  values: selfData.sov,      color: '#6366f1', suffix: '%' },
+    { label: 'Mention Rate',    values: selfData.mention,  color: '#10b981', suffix: '%' },
+    { label: 'Citation Rate',   values: selfData.citation, color: '#f59e0b', suffix: '%' },
+    { label: 'Avg Position',    values: selfData.position, color: '#ef4444', suffix: '',  note: 'lower = better' },
+  ];
+
+  metrics.forEach(({ label, values, color, suffix, note }) => {
+    const val = lastNonNull(values);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.borderLeft = `3px solid ${color}`;
+    card.innerHTML = `
+      <div class="stat-label">${label}</div>
+      <div class="stat-value" style="color:${color}; margin-top:6px;">
+        ${val !== null ? val.toFixed(1) + suffix : '—'}
+      </div>
+      <div class="stat-label" style="margin-top:4px;">${selfName}${note ? ' · ' + note : ''}</div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// ─── UI helpers ───────────────────────────────────────────────────────────────
+function setLoading(on) {
+  document.getElementById('loadingSection').style.display = on ? 'block' : 'none';
+  document.getElementById('loadBtn').disabled = on;
+  document.getElementById('loadBtn').textContent = on ? 'Loading…' : 'Load Data';
+}
+function showError(msg) {
+  const el = document.getElementById('errorSection');
+  el.style.display = 'block';
+  el.innerHTML = `<div class="error-box">⚠ ${msg}</div>`;
+}
+function hideError() {
+  document.getElementById('errorSection').style.display = 'none';
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
